@@ -44,6 +44,7 @@ a{color:var(--act)}
 <nav id="side" aria-label="Workspace">
 <h1>Learning workspace</h1>
 <button class="main" id="new">New page</button>
+<button class="nav" id="imp">Import files</button><input type="file" id="impfile" multiple hidden>
 <div id="views"></div>
 <div class="row shead"><h2>Subjects</h2><button class="ed" id="addsub">Add</button></div>
 <div id="subs"></div>
@@ -68,7 +69,7 @@ a{color:var(--act)}
 <div id="tools"><div class="row"><button id="menu" aria-expanded="false" aria-controls="side">Menu</button><h2 id="where">All pages</h2><button id="new2" hidden>New</button></div>
 <input id="q" type="search" placeholder="Search titles, notes, links, tags" aria-label="Search pages" autocomplete="off">
 <div class="three"><select id="ftag" aria-label="Filter by tag"></select>
-<select id="fhas" aria-label="Filter by content"><option value="">Any content</option><option value="open">Unfinished tasks</option><option value="links">Has links</option><option value="images">Has images</option><option value="checklist">Has checklist</option></select></div>
+<select id="fhas" aria-label="Filter by content"><option value="">Any content</option><option value="open">Unfinished tasks</option><option value="links">Has links</option><option value="images">Has images</option><option value="files">Has files</option><option value="checklist">Has checklist</option></select></div>
 <div class="row"><span id="count" role="status"></span><button id="clear" class="bare" hidden>Clear filters</button><select id="sort" aria-label="Sort pages" style="width:auto"><option value="updated">Last edited</option><option value="created">Newest</option><option value="title">Title A–Z</option><option value="revisit">Revisit date</option></select></div></div>
 <div id="items"></div>
 </section>
@@ -109,6 +110,19 @@ dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding
 @media(max-width:660px){#app{grid-template-columns:minmax(0,1fr)}#main{display:none}.reading #main{display:block}.reading #list{display:none}#back{display:block}#list{border:0}.er{grid-template-columns:1fr auto}.er:not(.k)>:nth-child(2):not(button){grid-row:2;grid-column:1/-1}.two{grid-template-columns:1fr}}
 </style>
 <dialog id="dlg" aria-labelledby="dlgt"><div class="dl" id="dlgb"></div></dialog>
+<style>
+#side #imp{flex:none;justify-content:center;border-color:currentColor;margin-bottom:10px}@media(max-width:660px){.files [id^=fd-]{display:none}}
+.files li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;border-bottom:1px solid var(--line);padding:4px 0}.files ul{margin-bottom:12px}.files form ul,.f.files ul{margin:0}
+.fname{flex:1 1 150px;text-align:left}.fname span{overflow-wrap:anywhere;color:var(--act)}.fname small{display:block;font-size:13px;color:var(--dim);font-weight:400}
+.badge{flex:none;width:48px;height:40px;border-radius:6px;display:grid;place-items:center;background:var(--side);color:var(--sideink);font-size:13px;font-weight:700;overflow:hidden}
+#view{width:100vw;max-width:none;height:100%;max-height:none;border-radius:0}#view[open]{display:flex;flex-direction:column}
+#vbar{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}#vbar h2{flex:1;font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vbody{flex:1;min-height:0;overflow:auto;background:var(--soft)}#vbody>iframe{width:100%;height:100%;border:0;display:block;background:#fff}#vbody>.mid{min-height:100%;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center}
+#vbody img,#vbody video{max-width:100%;max-height:calc(100dvh - 110px);display:block}#vbody audio{width:min(560px,86vw)}#vbody>pre{margin:0;padding:18px clamp(14px,4vw,40px);font:14px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}#vbody>.notes{padding:24px clamp(16px,5vw,60px);max-width:900px}
+#drop{position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--side) 92%,transparent);color:var(--sideink);display:grid;place-content:center;font-size:26px;font-weight:700;pointer-events:none}
+</style>
+<dialog id="view" aria-labelledby="vname"><div id="vbar"><h2 id="vname"></h2><button id="vsave">Download</button><button id="vclose" class="main">Close</button></div><div id="vbody"></div></dialog>
+<div id="drop" hidden>Drop files to import</div>
 <div id="toast" popover="manual" role="status"></div>
 <script>
 /* Standalone storage: everything lives in this browser's IndexedDB. No server, no account. */
@@ -119,7 +133,9 @@ const opened=new Promise((y,n)=>{const q=indexedDB.open('learning-workspace',1);
 const put=async(store,id,v)=>{const t=(await opened).transaction(store,'readwrite'),o=t.objectStore(store);v===null?o.delete(id):o.put(v,id);await new Promise((y,n)=>{t.oncomplete=y;t.onerror=t.onabort=()=>n(t.error)})};
 const read=async store=>{const o=(await opened).transaction(store).objectStore(store),[k,v]=await Promise.all([done(o.getAllKeys()),done(o.getAll())]);return k.map((x,i)=>[x,v[i]])};
 const keep=(id,b)=>{if(!urls.has(id)){blobs.set(id,b);urls.set(id,URL.createObjectURL(b))}};
-const load=async()=>{for(const[id,p]of await read('pics'))keep(id,new Blob([p.data],{type:p.type}));return read('docs')};
+/* Pictures ('pic…') load up front. Imported files ('file…') stay on disk until someone opens them. */
+const load=async()=>{const o=async()=>(await opened).transaction('pics').objectStore('pics');for(const id of await done((await o()).getAllKeys(IDBKeyRange.bound('pic','pid'))))if(!urls.has(id)){const p=await done((await o()).get(id));if(p)keep(id,new Blob([p.data],{type:p.type}))}return read('docs')};
+window.lwFiles={put:async(id,blob)=>{await put('pics',id,{blob});navigator.storage?.persist?.().catch(()=>{})},get:async id=>(await done((await opened).transaction('pics').objectStore('pics').get(id)))?.blob||null,del:id=>put('pics',id,null)};
 const fire=async()=>{const d=await load();for(const f of listeners)f({metadata:{fromCache:false},docs:d.map(([id,v])=>({id,data:()=>v}))})};
 const ch='BroadcastChannel'in window?new BroadcastChannel('learning-workspace'):null;if(ch)ch.onmessage=()=>fire();
 const change=async(...a)=>{await put(...a);ch?.postMessage(1)};
@@ -157,6 +173,7 @@ const cleanPage=o=>({kind:'page',title:S(o.title,300).trim()||'Untitled',subject
  links:A(o.links).map(l=>({label:S(l.label,300),url:okUrl(l.url)})).filter(l=>l.url),
  images:A(o.images).map(i=>({url:okUrl(i.url),asset:ID(i.asset||''),caption:S(i.caption,300)})).filter(i=>i.url||i.asset),
  checklist:A(o.checklist).map(c=>({text:S(c.text,1000),done:c.done===true})).filter(c=>c.text),
+ files:A(o.files).map(f=>({id:/^file/.test(f.id)?ID(f.id):'',name:S(f.name,240)||'file',type:S(f.type,120),size:Number(f.size)>0?Number(f.size):0})).filter(f=>f.id),
  star:o.star===true,revisit:/^\d{4}-\d\d-\d\d$/.test(o.revisit)?o.revisit:'',sample:o.sample===true,created:T(o.created),updated:T(o.updated),saved:T(o.saved||o.updated)});
 const cleanSub=o=>({kind:'subject',name:S(o.name,80).trim()||'Untitled subject',color:COLORS.includes(o.color)?o.color:COLORS[0],sample:o.sample===true,saved:T(o.saved)});
 const clean=o=>o?.kind==='page'?cleanPage(o):o?.kind==='subject'?cleanSub(o):o?.kind==='upload'?{kind:'upload',asset:ID(o.asset||'')}:null;
@@ -211,7 +228,7 @@ const sub=id=>docs.get(id)?.kind==='subject'?docs.get(id):null;
 const isDue=p=>p.revisit&&p.revisit<=day();
 const VIEWS={all:['All pages',()=>true],due:['To revisit',isDue],star:['Starred',p=>p.star],none:['No subject',p=>!sub(p.subject)]};
 const inView=p=>VIEWS[ui.view]?VIEWS[ui.view][1](p):p.subject===ui.view;
-const hay=p=>fold([p.title,p.notes,p.tags.join(' '),sub(p.subject)?.name||'',...p.links.flatMap(l=>[l.label,l.url]),...p.images.flatMap(i=>[i.caption,i.url]),...p.checklist.map(c=>c.text)].join('\n'));
+const hay=p=>fold([p.title,p.notes,p.tags.join(' '),sub(p.subject)?.name||'',...p.links.flatMap(l=>[l.label,l.url]),...p.images.flatMap(i=>[i.caption,i.url]),...p.checklist.map(c=>c.text),...p.files.map(f=>f.name)].join('\n'));
 const plain=s=>s.replace(/^\s*[-*]\s+/gm,'').replace(/```\w*|[#*`]+/g,'').replace(/\s+/g,' ').trim().slice(0,180);
 
 function render(){renderSide();renderList();renderMain()}
@@ -230,16 +247,16 @@ function renderList(){
  $('ftag').replaceChildren(h('option',{value:''},'All tags'),...tags.map(t=>h('option',{value:t},t)));$('ftag').value=ui.tag;$('fhas').value=ui.has;$('sort').value=ui.sort;
  $('where').textContent=VIEWS[ui.view]?.[0]||sub(ui.view)?.name||'Pages';
  const words=fold(ui.q).split(/\s+/).filter(Boolean);
- const HAS={open:p=>p.checklist.some(c=>!c.done),links:p=>p.links.length,images:p=>p.images.length,checklist:p=>p.checklist.length};
+ const HAS={open:p=>p.checklist.some(c=>!c.done),links:p=>p.links.length,images:p=>p.images.length,files:p=>p.files.length,checklist:p=>p.checklist.length};
  shown=every.filter(p=>inView(p)&&(!ui.tag||p.tags.includes(ui.tag))&&(!ui.has||HAS[ui.has](p))).filter(p=>{if(!words.length)return true;const t=hay(p);return words.every(w=>t.includes(w))});
  shown.sort({updated:(a,b)=>b.updated.localeCompare(a.updated),created:(a,b)=>b.created.localeCompare(a.created),title:(a,b)=>a.title.localeCompare(b.title),revisit:(a,b)=>(a.revisit||'9999').localeCompare(b.revisit||'9999')}[ui.sort]);
  const filtered=ui.q||ui.tag||ui.has;$('clear').hidden=!filtered;
  $('count').textContent=ready||every.length?shown.length+(shown.length===1?' page':' pages'):'Loading…';
  keepFocus($('items'),()=>{const kids=shown.slice(0,ui.max).map(p=>{const s=sub(p.subject),d=p.checklist.filter(c=>c.done).length;
-  return h('button',{class:'item',id:'i-'+p.id,'aria-current':String(ui.cur===p.id),onclick:()=>open(p.id)},h('b',{},p.title),plain(p.notes)&&h('p',{},plain(p.notes)),
-  h('span',{class:'meta'},s&&h('span',{},h('i',{class:'dot',c:s.color}),s.name),p.star&&h('span',{},'Starred'),p.checklist.length?h('span',{},d+'/'+p.checklist.length+' done'):null,p.revisit&&h('span',{class:isDue(p)?'due':''},isDue(p)?'Revisit now':'Revisit '+showDay(p.revisit)),!s&&!p.revisit&&h('span',{},showTime(p.updated))))});
+  return h('button',{class:'item',id:'i-'+p.id,'aria-current':String(ui.cur===p.id),onclick:()=>open(p.id)},h('b',{},p.title),(plain(p.notes)||p.files.length)&&h('p',{},plain(p.notes)||p.files.map(f=>f.name).join(', ')),
+  h('span',{class:'meta'},s&&h('span',{},h('i',{class:'dot',c:s.color}),s.name),p.star&&h('span',{},'Starred'),p.files.length?h('span',{},p.files.length+(p.files.length===1?' file':' files')):null,p.checklist.length?h('span',{},d+'/'+p.checklist.length+' done'):null,p.revisit&&h('span',{class:isDue(p)?'due':''},isDue(p)?'Revisit now':'Revisit '+showDay(p.revisit)),!s&&!p.revisit&&h('span',{},showTime(p.updated))))});
  if(shown.length>ui.max)kids.push(h('button',{style:'margin:14px',onclick:()=>{ui.max+=200;renderList()}},'Show more pages'));
- if(!shown.length&&ready)kids.push(h('div',{class:'empty'},!every.length?[h('p',{},'Your workspace is empty.'),h('button',{onclick:()=>startEdit('')},'Write the first page'),h('button',{onclick:addSamples},'Load sample pages')]:filtered?[h('p',{},'No pages match your search or filters.'),h('button',{onclick:clearFilters},'Clear filters')]:[h('p',{},ui.view==='due'?'Nothing is due. Set a revisit date on a page and it will show up here on that day.':'No pages here yet.'),ui.view!=='due'&&ui.view!=='star'&&h('button',{onclick:()=>startEdit('')},'Write a page here')]));
+ if(!shown.length&&ready)kids.push(h('div',{class:'empty'},!every.length?[h('p',{},'Your workspace is empty.'),h('button',{onclick:()=>startEdit('')},'Write the first page'),h('button',{onclick:()=>$('impfile').click()},'Import files'),h('button',{onclick:addSamples},'Load sample pages')]:filtered?[h('p',{},'No pages match your search or filters.'),h('button',{onclick:clearFilters},'Clear filters')]:[h('p',{},ui.view==='due'?'Nothing is due. Set a revisit date on a page and it will show up here on that day.':'No pages here yet.'),ui.view!=='due'&&ui.view!=='star'&&h('button',{onclick:()=>startEdit('')},'Write a page here')]));
  $('items').replaceChildren(...kids)});
 }
 function clearFilters(){ui.q=ui.tag=ui.has='';$('q').value='';renderList();$('q').focus()}
@@ -272,6 +289,7 @@ function renderMain(){
  p.checklist.length?h('section',{class:'checks'},h('h3',{},'Checklist, '+done+' of '+p.checklist.length+' done'),h('progress',{max:p.checklist.length,value:done,'aria-label':'Checklist progress'}),h('ul',{},p.checklist.map((c,n)=>h('li',{},h('label',{},h('input',{type:'checkbox',id:'c-'+n,checked:c.done,onchange:e=>{const list=docs.get(id).checklist.map((x,j)=>j===n?{...x,done:e.target.checked}:x);patch(id,{checklist:list})}}),h('span',{class:c.done?'done':''},c.text)))))):null,
  p.links.length?h('section',{class:'links'},h('h3',{},'Links'),h('ul',{},p.links.map(l=>h('li',{},h('a',{href:l.url,target:'_blank',rel:'noopener noreferrer'},l.label||l.url,l.label&&h('small',{},l.url)))))):null,
  p.images.length?h('section',{},h('h3',{},'Images'),h('div',{class:'imgs'},p.images.map(picture))):null,
+ h('section',{class:'files'},h('h3',{},'Files'),h('ul',{},p.files.map((f,n)=>h('li',{},badge(f.name),h('button',{class:'bare fname',id:'f-'+n,onclick:()=>viewFile(f)},h('span',{},f.name),h('small',{},size(f.size))),h('button',{class:'bare',id:'fd-'+n,'aria-label':'Download '+f.name,onclick:()=>saveFile(f)},'Download'),h('button',{class:'bare bad',id:'fr-'+n,'aria-label':'Remove '+f.name,onclick:()=>detach(id,f.id)},'Remove')))),h('button',{id:'attach',onclick:()=>pickFiles(id)},'Attach files')),
  h('section',{},h('h3',{},'Revisit'),h('p',{class:isDue(p)?'due':'hint',style:'margin-bottom:8px'},p.revisit?(isDue(p)?'Due since '+showDay(p.revisit)+'. Read it again, then pick the next date.':'Scheduled for '+showDay(p.revisit)+'.'):'Pick when to read this again. It will appear under To revisit.'),
   h('div',{class:'rev'},[['Tomorrow',1],['In a week',7],['In a month',30]].map(([t,n])=>h('button',{id:'r-'+n,onclick:()=>patch(id,{revisit:day(n)},false)},t)),p.revisit&&h('button',{id:'r-0',class:'bare',onclick:()=>patch(id,{revisit:''},false)},'Clear date'))))))) }
 function open(id,force){if(!force&&ui.edit)return leave(()=>open(id,true));ui.edit=null;lastMain='';ui.cur=id;const want=id?'#p-'+id:'#all';if((location.hash||'#all')!==want)location.hash=want;render();$('main').scrollTop=0;if(id&&innerWidth<=660)$('main').focus({preventScroll:true})}
@@ -289,7 +307,7 @@ function startEdit(id,draft,force){
  if(!ready&&!draft)return toast('Still connecting to storage. Try again in a moment.');
  if(!force&&ui.edit)return leave(()=>startEdit(id,draft,true));
  document.body.classList.remove('nav-open');
- const src=draft||docs.get(id)||{},p={...cleanPage(src),title:src.title||'',links:src.links||[],images:src.images||[],checklist:src.checklist||[],tags:src.tags||[]};
+ const src=draft||docs.get(id)||{},p={...cleanPage(src),title:src.title||'',links:src.links||[],images:src.images||[],files:src.files||[],checklist:src.checklist||[],tags:src.tags||[]};
  if(!id&&!draft&&sub(ui.view))p.subject=ui.view;
  ui.edit={id};document.body.classList.add('reading');lastMain='';
  const add=(box,fn)=>()=>{const r=fn();$(box).append(r);r.querySelector('input:not([type=checkbox])').focus()};
@@ -304,11 +322,12 @@ function startEdit(id,draft,force){
  h('div',{class:'f'},h('span',{class:'lab'},'Links'),h('div',{class:'rows',id:'rlink'},p.links.map(rowLink)),h('div',{},h('button',{type:'button',onclick:add('rlink',rowLink)},'Add link'))),
  h('div',{class:'f'},h('span',{class:'lab'},'Images'),h('span',{class:'hint'},'Paste the address of a picture, or upload one from your device.'),h('div',{class:'rows',id:'rimg'},p.images.map(rowImg)),
   h('div',{class:'bar'},h('button',{type:'button',onclick:add('rimg',rowImg)},'Add image address'),h('button',{type:'button',id:'upbtn',hidden:!assets,onclick:()=>$('upfile').click()},'Upload picture'),h('input',{type:'file',id:'upfile',accept:'image/png,image/jpeg,image/gif,image/webp',hidden:true,onchange:upload}))),
+ h('div',{class:'f files'},h('span',{class:'lab'},'Files'),h('span',{class:'hint'},'Any type. You can also drop files here or paste a screenshot.'),h('ul',{id:'rfile'},p.files.map(rowFile)),h('div',{},h('button',{type:'button',onclick:()=>pickFiles('editor')},'Add files'))),
  field('frev','Revisit on',h('input',{id:'frev',type:'date',value:p.revisit,style:'max-width:220px'}),'Optional'),
  h('div',{class:'save'},h('button',{class:'main',id:'fsave'},'Save page'),h('button',{type:'button',onclick:()=>leave(()=>open(id||ui.cur,true))},'Cancel'),h('span',{class:'err',id:'ferr',role:'alert'})))));
  $('fsub').value=src.newsubOpen?'+':sub(p.subject)?p.subject:'';const ns=()=>{$('nsbox').hidden=$('fsub').value!=='+'};$('fsub').onchange=()=>{ns();if(!$('nsbox').hidden)$('fnew').focus()};ns();
  orig=draft?'':JSON.stringify(collect());$('main').scrollTop=0;$('ftitle').focus({preventScroll:true})}
-function collect(){const R=(b)=>[...$(b).children],v=(r,n)=>r.children[n].value?.trim()||'';return{title:$('ftitle').value,subject:$('fsub').value==='+'?'':$('fsub').value,newsubOpen:$('fsub').value==='+',newsub:$('fnew').value,tags:$('ftags').value.split(',').map(t=>t.trim()).filter(Boolean),notes:$('fnotes').value,revisit:$('frev').value,
+function collect(){const R=(b)=>[...$(b).children],v=(r,n)=>r.children[n].value?.trim()||'';return{files:R('rfile').map(r=>JSON.parse(r.dataset.f)),title:$('ftitle').value,subject:$('fsub').value==='+'?'':$('fsub').value,newsubOpen:$('fsub').value==='+',newsub:$('fnew').value,tags:$('ftags').value.split(',').map(t=>t.trim()).filter(Boolean),notes:$('fnotes').value,revisit:$('frev').value,
  checklist:R('rchk').map(r=>({done:r.children[0].checked,text:v(r,1)})),links:R('rlink').map(r=>({label:v(r,0),url:v(r,1)})),images:R('rimg').map(r=>({caption:v(r,0),asset:r.dataset.asset,url:r.dataset.asset?'':v(r,1)}))}}
 async function upload(e){const f=e.target.files[0];e.target.value='';if(!f)return;const b=$('upbtn'),box=$('rimg');b.disabled=true;b.textContent='Uploading…';
  try{const a=await assets.upload(f);await soft(write('u-'+a.id,{kind:'upload',asset:a.id},true));if(box.isConnected)box.append(rowImg({asset:a.id,caption:f.name.replace(/\.\w+$/,'')}))}
@@ -345,36 +364,40 @@ const toB64=b=>new Promise((y,n)=>{const r=new FileReader();r.onload=()=>y(r.res
 async function backup(withPics){const out={app:'learning-workspace',version:1,exportedAt:now(),subjects:subs().map(({kind,...s})=>s),pages:pages().map(({kind,...p})=>p),pictures:{}};let missed=0;
  for(const a of new Set(out.pages.flatMap(p=>p.images.map(i=>i.asset)).filter(Boolean))){if(!withPics){missed++;continue}try{const b=window.lwPics.blob(a);if(!b)throw 0;out.pictures[a]={type:b.type,data:await toB64(b)}}catch{missed++}}
  return{json:JSON.stringify(out,null,1),missed}}
+const fileCount=()=>pages().reduce((n,p)=>n+p.files.length,0);
 const missNote=n=>n?' '+n+(n===1?' uploaded picture is':' uploaded pictures are')+' not included.':'';
+async function doZip(){const b=$('zipb');b.disabled=true;b.textContent='Preparing…';try{await needZip();const{json,missed}=await backup(true),z=new JSZip();z.file('backup.json',json);let lost=missed;for(const f of new Map(pages().flatMap(p=>p.files.map(f=>[f.id,f]))).values()){const d=await window.lwFiles.get(f.id);if(d)z.file('files/'+f.id,d);else lost++}
+ const u=URL.createObjectURL(await z.generateAsync({type:'blob',compression:'STORE'})),a=h('a',{href:u,download:'learning-workspace-'+day()+'.zip'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);toast('Full backup ready.'+(lost?' '+lost+' missing items were skipped.':''))}catch(e){toast('The full backup couldn’t be made. Your files may be too large for one backup: download them one by one, and use the notes backup.')}if(b.isConnected){b.disabled=false;b.textContent='Download full backup (.zip)'}}
 async function doExport(){try{const{json,missed}=await backup(true),name='learning-workspace-'+day()+'.json';
  if(downloads)await downloads.save({filename:name,data:json});else if(!window.claude?.use){const a=h('a',{href:URL.createObjectURL(new Blob([json],{type:'application/json'})),download:name});a.click()}else return toast('Downloads aren’t available here. Use Copy backup instead.');toast('Backup ready.'+missNote(missed))}catch(e){toast(e?.code==='declined'?'Download cancelled.':'The backup couldn’t be downloaded. Use Copy backup instead.')}}
-async function doCopy(){try{const{json,missed}=await backup(false);await navigator.clipboard.writeText(json);toast('Backup copied. Paste it into a text file.'+missNote(missed))}catch{toast('Copying was blocked. Use Download backup instead.')}}
+async function doCopy(){try{const{json,missed}=await backup(false);await navigator.clipboard.writeText(json);toast('Notes copied. Paste them into a text file.'+missNote(missed))}catch{toast('Copying was blocked. Use the download buttons instead.')}}
 function readBackup(text){let o;try{o=JSON.parse(text)}catch{throw'That isn’t valid JSON.'}if(o?.app!=='learning-workspace'||!Array.isArray(o.pages)||!Array.isArray(o.subjects))throw'That JSON isn’t a backup from this workspace.';if(o.version!==1)throw'That backup is from a different version of this workspace.';
  const m=new Map();for(const s of A(o.subjects))if(ID(s.id))m.set(s.id,cleanSub(s));for(const p of A(o.pages))if(ID(p.id))m.set(p.id,cleanPage(p));return{m,pics:o.pictures&&typeof o.pictures==='object'?o.pictures:{},skipped:o.pages.length+o.subjects.length-m.size,at:o.exportedAt}}
-function preview(text){const E=$('imerr');E.textContent='';let b;try{b=readBackup(text)}catch(e){E.textContent=typeof e==='string'?e:'That backup couldn’t be read.';return}
+function preview(text,zip){const E=$('imerr')||{};E.textContent='';let b;try{b=readBackup(text);b.zip=zip}catch(e){if(!$('imerr'))toast('That backup couldn’t be read.');E.textContent=typeof e==='string'?e:'That backup couldn’t be read.';return}
  const n=[...b.m.values()].filter(d=>d.kind==='page').length,have=pages().length;
  dialog('Restore this backup?',h('p',{},'It has '+n+(n===1?' page':' pages')+' and '+(b.m.size-n)+' subjects'+(b.at&&showTime(b.at)?', saved '+showTime(b.at):'')+'.'+(b.skipped?' '+b.skipped+' unreadable entries will be skipped.':'')),
  h('p',{},h('strong',{},'Merge'),' adds what’s missing. When a page exists in both, the most recently changed copy wins.'),h('p',{},h('strong',{},'Replace'),' deletes your current '+have+(have===1?' page':' pages')+' and uses only the backup. This can’t be undone.'),
  h('p',{id:'improg',role:'status'}),h('div',{class:'bar'},h('button',{class:'main',onclick:()=>restore(b,false)},'Merge'),h('button',{class:'bad',onclick:()=>restore(b,true)},'Replace everything'),h('button',{onclick:()=>$('dlg').close()},'Cancel')))}
 async function restore(b,replace){if(!ready)return toast('Still connecting to storage. Try again in a moment.');
- const btns=$('dlgb').querySelectorAll('button');btns.forEach(x=>x.disabled=true);const say=s=>{const e=$('improg');if(e)e.textContent=s};let done=0,lost=0;const map={};
+ const btns=$('dlgb').querySelectorAll('button');btns.forEach(x=>x.disabled=true);const say=s=>{const e=$('improg');if(e)e.textContent=s};let done=0,lost=0,nofile=0;const map={};
  const todo=[...b.m].filter(([k,v])=>replace||!docs.has(k)||docs.get(k).saved<v.saved);
  try{for(const[id,v]of todo){if(v.kind==='page')for(const i of v.images)if(i.asset&&!docs.has('u-'+i.asset)){if(!(i.asset in map)){map[i.asset]='';const p=b.pics[i.asset];if(p&&assets)try{const raw=atob(p.data),u=Uint8Array.from(raw,c=>c.charCodeAt(0)),a=await assets.upload(new Blob([u],{type:p.type}));map[i.asset]=a.id;await soft(write('u-'+a.id,{kind:'upload',asset:a.id},true))}catch{}if(!map[i.asset])lost++}if(map[i.asset])i.asset=map[i.asset]}
+   if(v.kind==='page')for(const f of v.files){const e=b.zip?.file('files/'+f.id);if(e&&!await window.lwFiles.get(f.id))await window.lwFiles.put(f.id,await e.async('blob'));if(!docs.has('u-'+f.id))await write('u-'+f.id,{kind:'upload',asset:f.id},true);if(!e&&!await window.lwFiles.get(f.id))nofile++}
    await write(id,v,true);say('Restoring '+ ++done+' of '+todo.length+'…')}
   /* old entries go last, so a failed restore never loses anything */
   if(replace)for(const[id,d]of[...docs])if(d.kind!=='upload'&&!b.m.has(id))await write(id,null,true);
-  $('dlg').close();ui.view='all';render();toast('Backup restored: '+done+' updated.'+(lost?' '+lost+' pictures could not be restored.':''))}
+  $('dlg').close();ui.view='all';render();toast('Backup restored: '+done+' updated.'+(lost?' '+lost+' pictures could not be restored.':'')+(nofile?' '+nofile+' files are not in this backup.':''))}
  catch(e){btns.forEach(x=>x.disabled=false);say('Stopped after '+done+' of '+todo.length+'. '+(e?.shown?'':why(e)))}}
-const unused=()=>{const u=new Set(pages().flatMap(p=>p.images.map(i=>i.asset)));return[...docs].filter(([,d])=>d.kind==='upload'&&!u.has(d.asset))};
+const unused=()=>{const u=new Set(pages().flatMap(p=>[...p.images.map(i=>i.asset),...p.files.map(f=>f.id)]));return[...docs].filter(([,d])=>d.kind==='upload'&&!u.has(d.asset))};
 function storeDialog(){leave(()=>{if(ui.edit===null&&$('form')){open(ui.cur,true)}const n=pages().length,sam=[...docs].filter(([,d])=>d.sample),un=unused(),kb=Math.max(1,Math.round(new Blob([JSON.stringify([...docs])]).size/1024));
  const where={db:'Pages are saved in this browser, on this device. Nothing is sent to a server and no account is needed.',local:'Account storage isn’t available in this view, so pages are saved in this browser only. Clearing site data deletes them, and other devices can’t see them.',memory:'Nothing is being saved in this view. Download a backup before you close it.',wait:'Still connecting to storage.'}[mode];
  dialog('Backup and storage',h('p',{},where,ready?' You have '+n+(n===1?' page':' pages')+', about '+kb+' KB.':''),
- h('section',{},h('h3',{},'Back up'),h('p',{},'One JSON file with every page, subject and uploaded picture.'),h('div',{class:'bar'},h('button',{class:'main',id:'exp',disabled:!ready,onclick:doExport},'Download backup'),h('button',{id:'cpy',disabled:!ready,onclick:doCopy},'Copy backup'))),
- h('section',{},h('h3',{},'Restore'),h('p',{},'You’ll see what’s inside before anything changes.'),h('div',{class:'bar'},h('button',{disabled:!ready,onclick:()=>$('imfile').click()},'Choose backup file'),h('input',{type:'file',id:'imfile',accept:'.json,application/json',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(f)preview(await f.text())}})),
+ h('section',{},h('h3',{},'Back up'),h('p',{},'The full backup is a ZIP with everything, including imported files. The notes backup is one JSON file with pages, subjects and uploaded pictures, but no imported files.'),h('div',{class:'bar'},h('button',{class:'main',id:'zipb',disabled:!ready,onclick:doZip},'Download full backup (.zip)'),h('button',{id:'exp',disabled:!ready,onclick:doExport},'Notes only (.json)'),h('button',{id:'cpy',disabled:!ready,onclick:doCopy},'Copy backup'))),
+ h('section',{},h('h3',{},'Restore'),h('p',{},'You’ll see what’s inside before anything changes.'),h('div',{class:'bar'},h('button',{disabled:!ready,onclick:()=>$('imfile').click()},'Choose backup file'),h('input',{type:'file',id:'imfile',accept:'.json,.zip,application/json,application/zip',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(f&&!await tryBackup(f))$('imerr').textContent='That file isn’t a backup from this workspace.'}})),
   h('details',{style:'margin-top:10px'},h('summary',{style:'cursor:pointer;padding:8px 0'},'Paste a copied backup'),h('textarea',{id:'imtext',rows:4,'aria-label':'Backup JSON'}),h('button',{style:'margin-top:8px',disabled:!ready,onclick:()=>preview($('imtext').value)},'Check pasted backup')),h('p',{class:'err',id:'imerr',role:'alert'})),
- h('section',{},h('h3',{},'Limits to know about'),h('ul',{},['Clearing this browser’s site data deletes your pages. So does using a private window, once you close it. Download a backup regularly.','Each browser and device keeps its own pages. To move them, download a backup here and restore it there.','If you open this as a file, keep it in the same folder with the same name. If you put it online, pages saved from the file don’t follow: use a backup.','Pictures by address need an internet connection, and a few sites block them. Uploaded pictures always work.','Uploads take PNG, JPEG, GIF or WebP, up to 32 MB each. For PDF, audio or video, save a link.','Each page holds up to 250 KB of text. Anyone who can use this browser profile can read your pages, so don’t store passwords.'].map(t=>h('li',{},t)))),
+ h('section',{},h('h3',{},'Limits to know about'),h('ul',{},['Clearing this browser’s site data deletes your pages. So does using a private window, once you close it. Download a full backup regularly.','Each browser and device keeps its own pages. To move them, download a backup here and restore it there.','If you open this as a file, keep it in the same folder with the same name. If you put it online, pages saved from the file don’t follow: use a backup.','Pictures by address need an internet connection, and a few sites block them. Uploaded pictures always work.','You can import any type of file. PDF, Word (.docx), Excel, PowerPoint (.pptx), pictures, audio, video, text and code open here. Other types are kept for download. Files over 1 GB are refused, and your browser may stop earlier if the disk is nearly full.','Word and PowerPoint previews can look a little different from the original.','Each page holds up to 250 KB of text. Anyone who can use this browser profile can read your pages, so don’t store passwords.'].map(t=>h('li',{},t)))),
  h('section',{},h('h3',{},'Clean up'),h('div',{class:'bar'},sam.length?h('button',{id:'rmsam',disabled:!ready,onclick:async()=>{$('dlg').close();try{const keep=new Set(pages().filter(p=>!p.sample).map(p=>p.subject));for(const[id]of sam)if(!keep.has(id))await write(id,null);open('');toast('Sample pages removed')}catch{}}},'Remove sample pages'):h('button',{disabled:!ready,onclick:()=>{$('dlg').close();addSamples()}},'Add sample pages'),
-  assets&&un.length?h('button',{class:'bad',onclick:async()=>{$('dlg').close();let k=0;for(const[id,d]of un)try{await assets.delete(d.asset);await write(id,null);k++}catch{}toast('Unused pictures deleted: '+k)}},'Delete '+un.length+' unused pictures'):null)),
+  assets&&un.length?h('button',{class:'bad',onclick:async()=>{$('dlg').close();let k=0;for(const[id,d]of un)try{await(d.asset.startsWith('file')?window.lwFiles.del(d.asset):assets.delete(d.asset));await write(id,null);k++}catch{}toast('Unused files deleted: '+k)}},'Free up space: delete '+un.length+' removed '+(un.length===1?'file':'files')):null)),
  h('div',{},h('button',{onclick:()=>$('dlg').close()},'Close')))})}
 
 /* ---------- sample content, added only when asked ---------- */
@@ -388,6 +411,69 @@ function samples(){const t=n=>new Date(Date.now()-n*864e5).toISOString(),P=(id,n
  P('index',4,{title:'When an index helps',subject:'sample-sql',tags:['sql','performance'],notes:'An index is a sorted lookup structure beside the table. Reads that filter or sort on the indexed column get faster, while every write has to update the index too.\n\n1. Check the slow query first\n2. Index the columns it filters on\n3. Measure again',links:[{label:'Use The Index, Luke',url:'https://use-the-index-luke.com/'}]}),
  P('recall',6,{title:'Test yourself instead of rereading',star:true,tags:['study skills'],notes:'Rereading feels productive because the text becomes familiar. Closing the book and trying to recall it shows what actually stuck.\n\nTry this after each chapter: write down everything you remember, check it against the source, then come back a few days later.',checklist:[{text:'Add a revisit date to each new page',done:false}]})]}
 async function addSamples(){if(!ready)return toast('Still connecting to storage. Try again in a moment.');try{for(const[id,d]of samples())await write(id,d);if(innerWidth>660)open('sample-photo')}catch{}}
+
+/* ---------- files: any type, stored on this device ---------- */
+const ext=n=>(/\.([a-z0-9]{1,8})$/i.exec(n)?.[1]||'').toLowerCase();
+const size=n=>n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
+const badge=n=>h('span',{class:'badge','aria-hidden':'true'},(ext(n)||'file').slice(0,4).toUpperCase());
+const rowFile=f=>h('li',{'data-f':JSON.stringify(f)},badge(f.name),h('span',{class:'fname'},f.name,h('small',{},size(f.size))),h('button',{type:'button',class:'bare',onclick:e=>e.target.closest('li').remove()},'Remove'));
+const loadJs=src=>new Promise((y,n)=>document.head.append(h('script',{src,onload:y,onerror:n})));
+const needZip=async()=>{if(!window.JSZip)await loadJs('lib/jszip.min.js')};
+let target='';function pickFiles(t){target=t;$('impfile').click()}
+async function storeFiles(list,say){const ok=[],bad=[];for(const f of list){say?.('Importing '+(ok.length+bad.length+1)+' of '+list.length+'…');
+ try{if(f.size>1073741824)throw{big:1};await f.slice(0,1).arrayBuffer();const id='file'+uid();await window.lwFiles.put(id,f.slice(0,f.size,f.type));await write('u-'+id,{kind:'upload',asset:id},true);ok.push({id,name:f.name.slice(0,240),type:f.type,size:f.size})}
+ catch(e){bad.push(f.name+(e?.big?' (over 1 GB)':e?.name==='QuotaExceededError'?' (not enough space)':''))}}
+ if(bad.length)setTimeout(()=>toast('Not imported: '+bad.slice(0,3).join(', ')+(bad.length>3?' and '+(bad.length-3)+' more':'')+'. To add a folder, zip it first.'),60);return ok}
+async function tryBackup(f){try{if(ext(f.name)==='json'&&f.size<4e8){const t=await f.text();if(!/"app"\s*:\s*"learning-workspace"/.test(t.slice(0,300)))return false;preview(t);return true}
+ if(ext(f.name)==='zip'){await needZip();const z=await JSZip.loadAsync(f),e=z.file('backup.json');if(!e)return false;preview(await e.async('string'),z);return true}}catch{}return false}
+async function attachTo(id,list,say){const got=await storeFiles(list,say),p=docs.get(id);if(got.length&&p)await patch(id,{files:[...p.files,...got]});return got.length}
+async function newPages(list,together,say){const got=await storeFiles(list,say);if(!got.length)return;const base=n=>n.replace(/\.[a-z0-9]{1,8}$/i,'')||n,sets=together?[got]:got.map(f=>[f]);let first='';
+ for(const g of sets){const id=uid();first||=id;await write(id,cleanPage({title:base(g[0].name)+(g.length>1?' and '+(g.length-1)+' more':''),subject:sub(ui.view)?ui.view:'',files:g,created:now(),updated:now(),saved:now()}))}
+ if(!inView(docs.get(first)))ui.view='all';open(first);toast(got.length===1?'File imported':got.length+' files imported')}
+async function importFiles(files,to){const list=[...files];if(!list.length)return;if(!ready)return toast('Still connecting to storage. Try again in a moment.');
+ if(ui.edit&&$('rfile')){const box=$('rfile');toast('Importing…');const got=await storeFiles(list);if(box.isConnected)box.append(...got.map(rowFile));if(got.length)toast('Added. Save the page to keep '+(got.length===1?'it.':'them.'));return}
+ if(to&&docs.has(to)){toast('Importing…');const n=await soft(attachTo(to,list));if(n)toast(n===1?'File attached':n+' files attached');return}
+ if(list.length===1&&await tryBackup(list[0]))return;
+ const cur=docs.get(ui.cur),many=list.length>1;if(!cur&&!many){toast('Importing…');return soft(newPages(list,false))}
+ const st=h('p',{role:'status'}),run=fn=>async()=>{for(const b of $('dlgb').querySelectorAll('button'))b.disabled=true;try{await fn(t=>st.textContent=t)}catch{}$('dlg').close()};
+ dialog(many?'Import '+list.length+' files':'Import “'+list[0].name+'”',h('p',{},'Total size '+size(list.reduce((n,f)=>n+f.size,0))+'. Files stay on this device.'),h('div',{style:'display:grid;gap:8px'},
+  cur&&h('button',{onclick:run(s=>attachTo(ui.cur,list,s))},'Attach to “'+cur.title+'”'),h('button',{class:cur?'':'main',onclick:run(s=>newPages(list,false,s))},many?'Make one page per file':'Make a new page'),many&&h('button',{onclick:run(s=>newPages(list,true,s))},'Put them all in one new page'),h('button',{class:'bare',onclick:()=>$('dlg').close()},'Cancel')),st)}
+async function detach(id,fid){const old=docs.get(id).files;await patch(id,{files:old.filter(f=>f.id!==fid)});toast('File removed',['Undo',()=>docs.has(id)&&patch(id,{files:old})])}
+const gone='This file isn’t stored on this device. Restore a full backup (.zip) from the device that has it.';
+async function saveFile(f){const b=await window.lwFiles.get(f.id).catch(()=>null);if(!b)return toast(gone);const u=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'})),a=h('a',{href:u,download:f.name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)}
+const IMG=/^(png|jpe?g|jfif|gif|webp|svg|bmp|ico|avif|heic|heif|tiff?)$/,VID=/^(mp4|m4v|webm|mov|ogv|mkv|avi|3gp)$/,AUD=/^(mp3|m4a|wav|ogg|oga|opus|flac|aac|weba)$/;
+const MIME={svg:'image/svg+xml',jpg:'image/jpeg',jpeg:'image/jpeg',jfif:'image/jpeg',ico:'image/x-icon',mov:'video/mp4',m4v:'video/mp4',mp3:'audio/mpeg',m4a:'audio/mp4',mkv:'video/webm'};
+/* Text in UTF-8 or UTF-16, else old Vietnamese Windows text; null when it is really a binary file. */
+function asText(u8){if(u8[0]===255&&u8[1]===254)return new TextDecoder('utf-16le').decode(u8);if(u8[0]===254&&u8[1]===255)return new TextDecoder('utf-16be').decode(u8);const head=u8.subarray(0,8192);if(head.includes(0))return null;try{return new TextDecoder('utf-8',{fatal:true}).decode(u8,{stream:true})}catch{}let odd=0;for(const c of head)if(c<9||(c>13&&c<32))odd++;return odd>head.length*.01?null:new TextDecoder('windows-1258').decode(u8)}
+let vurl='',vrun=0;
+async function viewFile(f){const run=++vrun,B=$('vbody'),x=ext(f.name),t=f.type||'';$('vname').textContent=f.name;$('vsave').onclick=()=>saveFile(f);
+ const mid=(...k)=>B.replaceChildren(h('div',{class:'mid'},k)),none=(m)=>mid(h('p',{},m),h('button',{class:'main',onclick:()=>saveFile(f)},'Download file'));mid(h('p',{},'Opening…'));if(!$('view').open)$('view').showModal();
+ const b=await window.lwFiles.get(f.id).catch(()=>null);if(run!==vrun)return;if(!b)return mid(h('p',{},gone));
+ const url=type=>vurl=URL.createObjectURL(new Blob([b],{type:type||MIME[x]||t}));
+ const frame=async(kind,data)=>{const fr=h('iframe',{title:f.name,sandbox:'allow-scripts allow-popups allow-popups-to-escape-sandbox',src:'viewer.html'});const go=e=>{if(e.source!==fr.contentWindow||e.data!=='viewer-ready')return;removeEventListener('message',go);fr.contentWindow.postMessage({kind,data},'*')};addEventListener('message',go);B.replaceChildren(fr)};
+ try{
+ if(IMG.test(x)||(!x&&/^image\//.test(t)))return mid(h('img',{src:url(),alt:f.name,onerror:()=>none('This browser can’t show this kind of picture. Download it to open it in its own app.')}));
+ if(VID.test(x)||AUD.test(x)||/^(video|audio)\//.test(t)&&x!=='ts')return mid(h(AUD.test(x)||/^audio/.test(t)?'audio':'video',{src:url(),controls:true,playsinline:true,onerror:()=>none('This browser can’t play this format. Download it to open it in its own app.')}));
+ if(x==='pdf'||t==='application/pdf')return navigator.pdfViewerEnabled&&!matchMedia('(pointer:coarse)').matches?B.replaceChildren(h('iframe',{title:f.name,src:url('application/pdf')})):await frame('pdf',await b.arrayBuffer());
+ if(/^(docx|docm|dotx)$/.test(x))return await frame('docx',await b.arrayBuffer());
+ if(/^(pptx|ppsx|pptm)$/.test(x))return await frame('pptx',await b.arrayBuffer());
+ if(/^(xlsx|xlsm|xlsb|xls|ods)$/.test(x))return await frame('sheet',await b.arrayBuffer());
+ if(x==='zip')return await frame('zip',await b.arrayBuffer());
+ const cut=2e6,s=asText(new Uint8Array(await b.slice(0,cut).arrayBuffer()));if(run!==vrun)return;
+ if(s===null||!b.size)return none(b.size?'There is no preview for this type of file. It’s saved here, and you can download it to open it in its own app.':'This file is empty.');
+ if(/^(csv|tsv)$/.test(x)&&b.size<=cut)return await frame('sheet',s);
+ if(/^(html?|xhtml)$/.test(x))return B.replaceChildren(h('iframe',{title:f.name,sandbox:'',srcdoc:s}));
+ if(/^(md|markdown)$/.test(x))return B.replaceChildren(notes(s));
+ let v=s;if(x==='json'&&b.size<=cut)try{v=JSON.stringify(JSON.parse(s),null,2)}catch{}
+ B.replaceChildren(h('pre',{tabindex:'0'},v+(b.size>cut?'\n\n… Only the first 2 MB is shown. Download the file to see the rest.':'')))
+ }catch(e){none('This file couldn’t be opened here. Download it to open it in its own app.')}}
+$('view').addEventListener('close',()=>{vrun++;$('vbody').replaceChildren();if(vurl)URL.revokeObjectURL(vurl);vurl=''});$('vclose').onclick=()=>$('view').close();
+$('imp').onclick=()=>{document.body.classList.remove('nav-open');pickFiles('')};
+$('impfile').onchange=e=>{const l=[...e.target.files],to=target;target='';e.target.value='';importFiles(l,to)};
+const hasFiles=e=>e.dataTransfer?.types?.includes('Files');let dragT;
+addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();if($('dlg').open||$('view').open)return;$('drop').hidden=false;clearTimeout(dragT);dragT=setTimeout(()=>$('drop').hidden=true,250)});
+addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();$('drop').hidden=true;if(!$('dlg').open&&!$('view').open)importFiles(e.dataTransfer.files,'')});
+addEventListener('paste',e=>{const l=e.clipboardData?.files;if(l?.length&&!$('dlg').open&&!$('view').open&&(ui.edit||ui.cur)){e.preventDefault();importFiles(l,ui.edit?'':ui.cur)}});
 
 /* ---------- start ---------- */
 $('new').onclick=$('new2').onclick=()=>startEdit('');$('addsub').onclick=()=>subjectDialog('');$('openstore').onclick=()=>{document.body.classList.remove('nav-open');storeDialog()};

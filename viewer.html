@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File viewer</title>
+<!-- Runs in a sandboxed frame with its own empty origin, so an imported file can never reach the saved notes. -->
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#dcdbe0;color:#1b1b1f;font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+#bar{display:flex;gap:6px;padding:8px;background:#fff;border-bottom:1px solid #cfced4;overflow-x:auto;align-items:center;flex:none}#bar:empty{display:none}
+button{font:inherit;min-height:40px;min-width:40px;padding:4px 12px;border:1px solid #cfced4;background:#fff;border-radius:7px;white-space:nowrap;cursor:pointer}button[aria-pressed=true]{background:#ffe78f;font-weight:600}
+#out{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}#msg{padding:40px 20px;text-align:center}
+#pages{margin:auto;padding:12px}.pg{display:block;margin:0 auto 12px;background:#fff;box-shadow:0 1px 5px #0004}
+table.g{border-collapse:collapse;background:#fff;font-size:14px}.g td,.g th{border:1px solid #d9d8de;padding:4px 8px;max-width:420px;overflow-wrap:break-word;vertical-align:top;white-space:pre-wrap}.g th{background:#f0eff3;font-weight:500;color:#5d5d66;position:sticky;top:0}.g td:first-child{background:#f0eff3;color:#5d5d66}.g td.n{text-align:right}
+.docx-wrapper{background:none!important;padding:12px!important}.pptx-preview-wrapper{background:none!important;height:auto!important;overflow:visible!important;margin:0 auto!important}
+</style></head><body><div id="bar"></div><div id="out"><p id="msg">Opening the file…</p></div>
+<script>
+{
+const out=document.getElementById('out'),bar=document.getElementById('bar');
+const js=src=>new Promise((y,n)=>{const s=document.createElement('script');s.src=src;s.onload=y;s.onerror=()=>n(new Error('library'));document.head.append(s)});
+const btn=(t,f,label)=>{const b=document.createElement('button');b.textContent=t;if(label)b.setAttribute('aria-label',label);b.onclick=f;bar.append(b);return b};
+const say=t=>{const p=document.createElement('p');p.id='msg';p.textContent=t;out.replaceChildren(p)};
+let z=1;function zoomer(el,width){const set=v=>{z=Math.min(4,Math.max(.2,v));el.style.zoom=z;lab.textContent=Math.round(z*100)+'%'};btn('−',()=>set(z/1.2),'Zoom out');btn('+',()=>set(z*1.2),'Zoom in');const lab=document.createElement('span');bar.append(lab);set(width?Math.min(1,(out.clientWidth-24)/width):1)}
+const V={
+ async pdf(buf){const L=await import('./lib/pdf/pdf.min.mjs'),at=p=>new URL('lib/pdf/'+p,location.href).href;L.GlobalWorkerOptions.workerSrc=at('pdf.worker.min.mjs');
+  const doc=await L.getDocument({data:buf,cMapUrl:at('cmaps/'),cMapPacked:true,standardFontDataUrl:at('standard_fonts/'),wasmUrl:at('wasm/')}).promise,box=document.createElement('div');box.id='pages';out.replaceChildren(box);
+  const v1=(await doc.getPage(1)).getViewport({scale:1}),w=Math.min(1000,out.clientWidth-24);zoomer(box);const n=document.createElement('span');n.textContent=doc.numPages+(doc.numPages===1?' page':' pages');bar.append(n);
+  const seen=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){seen.unobserve(e.target);paint(e.target)}},{root:out,rootMargin:'800px'});
+  const paint=async c=>{try{const p=await doc.getPage(+c.dataset.p),b=p.getViewport({scale:1}),vp=p.getViewport({scale:w/b.width*Math.min(2.5,(devicePixelRatio||1)*1.5)});c.width=vp.width;c.height=vp.height;c.style.aspectRatio=vp.width+'/'+vp.height;await p.render({canvas:c,canvasContext:c.getContext('2d'),viewport:vp}).promise;c.dataset.ok=1}catch(e){console.error(e)}};
+  for(let i=1;i<=doc.numPages;i++){const c=document.createElement('canvas');c.className='pg';c.dataset.p=i;c.style.width=w+'px';c.style.aspectRatio=v1.width+'/'+v1.height;box.append(c);seen.observe(c)}},
+ async docx(buf){await js('lib/jszip.min.js');await js('lib/docx-preview.min.js');const box=document.createElement('div');await docx.renderAsync(buf,box,null,{renderAltChunks:false,useBase64URL:true});out.replaceChildren(box);const s=box.querySelector('section');zoomer(box,s?s.offsetWidth+24:0)},
+ async pptx(buf){await js('lib/pptx-preview.umd.js');const box=document.createElement('div');box.style.width='960px';box.style.margin='12px auto';out.replaceChildren(box);const lib=window.pptxPreview||window['pptx-preview'];await lib.init(box,{width:960}).preview(buf);zoomer(box,960)},
+ async sheet(buf){await js('lib/xlsx.full.min.js');const wb=typeof buf==='string'?XLSX.read(buf,{type:'string',raw:true}):XLSX.read(buf,{cellDates:true});
+  const show=(name,b)=>{for(const x of bar.children)x.setAttribute('aria-pressed',x===b);const ws=wb.Sheets[name],ref=ws&&ws['!ref'];if(!ref)return say('This sheet is empty.');const r=XLSX.utils.decode_range(ref),R=Math.min(r.e.r,r.s.r+1999),C=Math.min(r.e.c,r.s.c+99),t=document.createElement('table'),hd=(t.className='g',t.createTHead()).insertRow(),bd=t.createTBody();const th=x=>{const e=document.createElement('th');e.textContent=x;hd.append(e)};th('');for(let c=r.s.c;c<=C;c++)th(XLSX.utils.encode_col(c));
+   for(let i=r.s.r;i<=R;i++){const tr=bd.insertRow();tr.insertCell().textContent=i+1;for(let c=r.s.c;c<=C;c++){const x=ws[XLSX.utils.encode_cell({r:i,c})],td=tr.insertCell();if(x){td.textContent=x.w??(x.v==null?'':String(x.v));if(x.t==='n')td.className='n'}}}
+   out.replaceChildren(t);if(R<r.e.r||C<r.e.c){const p=document.createElement('p');p.style.padding='8px 12px';p.textContent='Showing the first '+(R-r.s.r+1)+' rows and '+(C-r.s.c+1)+' columns. Download the file to see the rest.';out.prepend(p)}};
+  const bs=wb.SheetNames.map(n=>{const b=btn(n,()=>show(n,b));return b});show(wb.SheetNames[0],bs[0])},
+ async zip(buf){await js('lib/jszip.min.js');const z=await JSZip.loadAsync(buf),t=document.createElement('table'),hd=(t.className='g',t.createTHead()).insertRow();for(const x of['','Name']){const e=document.createElement('th');e.textContent=x;hd.append(e)}const b=t.createTBody(),all=Object.values(z.files).filter(f=>!f.dir);all.slice(0,3000).forEach((f,i)=>{const r=b.insertRow();r.insertCell().textContent=i+1;r.insertCell().textContent=f.name});out.replaceChildren(t);const s=document.createElement('span');s.textContent=all.length+(all.length===1?' file inside':' files inside');bar.append(s)}
+};
+addEventListener('message',async e=>{if(e.source!==parent||!V[e.data?.kind])return;try{await V[e.data.kind](e.data.data);document.body.dataset.done=1}catch(x){console.error(x);bar.replaceChildren();say(x?.name==='PasswordException'||/password|encrypt/i.test(x?.message)?'This file is protected with a password. Download it and open it in its own app.':'This file couldn’t be shown here. It may be damaged or in an older format. Download it to open it in its own app.');document.body.dataset.done='fail'}});
+document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(!a)return;const u=a.getAttribute('href');if(/^https?:/i.test(u)){a.target='_blank';a.rel='noopener noreferrer'}else if(!u.startsWith('#'))e.preventDefault()});
+parent.postMessage('viewer-ready','*');
+}
+</script></body></html>
