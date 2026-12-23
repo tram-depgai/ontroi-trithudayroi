@@ -111,17 +111,21 @@ dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding
 </style>
 <dialog id="dlg" aria-labelledby="dlgt"><div class="dl" id="dlgb"></div></dialog>
 <style>
-#side #imp{flex:none;justify-content:center;border-color:currentColor;margin-bottom:10px}@media(max-width:660px){.files [id^=fd-]{display:none}}
-.files li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;border-bottom:1px solid var(--line);padding:4px 0}.files ul{margin-bottom:12px}.files form ul,.f.files ul{margin:0}
+#side #imp{flex:none;justify-content:center;border-color:currentColor;margin-bottom:10px}
+#form .files li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;border-bottom:1px solid var(--line);padding:4px 0}.files ul{margin-bottom:12px}.files form ul,.f.files ul{margin:0}
 .fname{flex:1 1 150px;text-align:left}.fname span{overflow-wrap:anywhere;color:var(--act)}.fname small{display:block;font-size:13px;color:var(--dim);font-weight:400}
 .badge{flex:none;width:48px;height:40px;border-radius:6px;display:grid;place-items:center;background:var(--side);color:var(--sideink);font-size:13px;font-weight:700;overflow:hidden}
 #view{width:100vw;max-width:none;height:100%;max-height:none;border-radius:0}#view[open]{display:flex;flex-direction:column}
 #vbar{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}#vbar h2{flex:1;font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#vbody{flex:1;min-height:0;overflow:auto;background:var(--soft)}#vbody>iframe{width:100%;height:100%;border:0;display:block;background:#fff}#vbody>.mid{min-height:100%;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center}
-#vbody img,#vbody video{max-width:100%;max-height:calc(100dvh - 110px);display:block}#vbody audio{width:min(560px,86vw)}#vbody>pre{margin:0;padding:18px clamp(14px,4vw,40px);font:14px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}#vbody>.notes{padding:24px clamp(16px,5vw,60px);max-width:900px}
+#vbody{flex:1;min-height:0;overflow:auto;background:var(--soft)}#vbody>iframe{width:100%;height:100%}#vbody>.mid{min-height:100%}
+.pv>iframe{border:0;display:block;background:#fff}.pv>.mid{display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center}
+.pv img,.pv video{max-width:100%;max-height:calc(100dvh - 110px);display:block}.pv audio{width:min(560px,80vw)}.pv>pre{margin:0;padding:18px clamp(14px,4vw,40px);font:14px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.pv>.notes{padding:20px clamp(16px,4vw,40px);max-width:900px}
+#rfiles{padding:24px clamp(16px,4vw,48px) 0;max-width:1200px}.pf{margin-bottom:26px}.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px}.ph h3{flex:1 1 180px;font-size:17px;line-height:1.3;margin:0;overflow-wrap:anywhere}.ph small{display:block;font-size:13px;font-weight:400;color:var(--dim)}.pb{display:flex;flex-wrap:wrap}
+.pv.in{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft);min-height:90px}.pv.in>iframe{width:100%;height:82vh;max-height:82vh}.pv.in>pre,.pv.in>.notes{max-height:82vh;overflow:auto}.pv.in>.notes{max-width:none;background:var(--bg)}.pv.in .mid{padding:14px}
+#rtop .body{padding-bottom:0}@media(max-width:660px){#rfiles{padding-inline:12px}.pv.in>iframe{height:74vh;max-height:74vh}}
 #drop{position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--side) 92%,transparent);color:var(--sideink);display:grid;place-content:center;font-size:26px;font-weight:700;pointer-events:none}
 </style>
-<dialog id="view" aria-labelledby="vname"><div id="vbar"><h2 id="vname"></h2><button id="vsave">Download</button><button id="vclose" class="main">Close</button></div><div id="vbody"></div></dialog>
+<dialog id="view" aria-labelledby="vname"><div id="vbar"><h2 id="vname"></h2><button id="vsave">Download</button><button id="vclose" class="main">Close</button></div><div id="vbody" class="pv"></div></dialog>
 <div id="drop" hidden>Drop files to import</div>
 <div id="toast" popover="manual" role="status"></div>
 <script>
@@ -279,19 +283,21 @@ let lastMain='';
 function renderMain(){
  if(ui.edit)return;const p=docs.get(ui.cur),s=p&&sub(p.subject),key=JSON.stringify([ui.cur,p,s,ready,day(),docs.size===0]);
  document.body.classList.toggle('reading',!!p);if(key===lastMain)return;lastMain=key;const id=ui.cur;
- if(p?.kind!=='page'){$('main').replaceChildren(h('div',{class:'welcome'},h('h2',{},ready?'Pick a page to read':'Opening your workspace'),h('p',{},ready?'Choose one from the list, or write down something you learned today.':'Your saved pages are loading.'),ready&&h('button',{class:'main',onclick:()=>startEdit('')},'New page')));return}
+ if(p?.kind!=='page'){dropPreviews();$('main').replaceChildren(h('div',{class:'welcome'},h('h2',{},ready?'Pick a page to read':'Opening your workspace'),h('p',{},ready?'Choose one from the list, or write down something you learned today.':'Your saved pages are loading.'),ready&&h('button',{class:'main',onclick:()=>startEdit('')},'New page')));return}
  const done=p.checklist.filter(c=>c.done).length;
- keepFocus($('main'),()=>$('main').replaceChildren(h('article',{},
+ if($('main').dataset.page!==id||!$('rfiles')){dropPreviews();$('main').dataset.page=id;$('main').replaceChildren(h('article',{},h('div',{id:'rtop'}),h('section',{id:'rfiles',class:'files','aria-label':'Files'},h('div',{id:'plist'}),h('button',{id:'attach',onclick:()=>pickFiles(id)},'Attach files')),h('div',{id:'rbot'})))}
+ const more=p.notes.trim()||p.checklist.length||p.links.length||p.images.length;
+ keepFocus($('main'),()=>{$('rtop').replaceChildren(
  h('header',{class:'cover',c:s?.color||'#8a8f99'},h('div',{class:'bar'},h('button',{id:'back',onclick:()=>open('')},'Back'),h('span',{class:'sp'}),h('button',{id:'star','aria-pressed':String(p.star),onclick:()=>patch(id,{star:!p.star},false)},p.star?'Starred':'Star'),h('button',{id:'edit',onclick:()=>startEdit(id)},'Edit'),h('button',{id:'del',class:'bad',onclick:()=>removePage(id)},'Delete')),
   h('h2',{},p.title),h('div',{class:'meta'},h('span',{},s?.name||'No subject'),h('span',{},'Edited '+showTime(p.updated)),p.sample&&h('span',{},'Sample page')),
   p.tags.length?h('div',{class:'bar',style:'margin-top:10px'},p.tags.map((t,n)=>h('button',{class:'tag',id:'t-'+n,title:'Show pages with this tag',onclick:()=>{ui.view='all';ui.tag=t;if(innerWidth<=660)open('');render()}},t))):null),
- h('div',{class:'body'},p.notes.trim()?notes(p.notes):null,
+ more?h('div',{class:'body'},p.notes.trim()?notes(p.notes):null,
  p.checklist.length?h('section',{class:'checks'},h('h3',{},'Checklist, '+done+' of '+p.checklist.length+' done'),h('progress',{max:p.checklist.length,value:done,'aria-label':'Checklist progress'}),h('ul',{},p.checklist.map((c,n)=>h('li',{},h('label',{},h('input',{type:'checkbox',id:'c-'+n,checked:c.done,onchange:e=>{const list=docs.get(id).checklist.map((x,j)=>j===n?{...x,done:e.target.checked}:x);patch(id,{checklist:list})}}),h('span',{class:c.done?'done':''},c.text)))))):null,
  p.links.length?h('section',{class:'links'},h('h3',{},'Links'),h('ul',{},p.links.map(l=>h('li',{},h('a',{href:l.url,target:'_blank',rel:'noopener noreferrer'},l.label||l.url,l.label&&h('small',{},l.url)))))):null,
  p.images.length?h('section',{},h('h3',{},'Images'),h('div',{class:'imgs'},p.images.map(picture))):null,
- h('section',{class:'files'},h('h3',{},'Files'),h('ul',{},p.files.map((f,n)=>h('li',{},badge(f.name),h('button',{class:'bare fname',id:'f-'+n,onclick:()=>viewFile(f)},h('span',{},f.name),h('small',{},size(f.size))),h('button',{class:'bare',id:'fd-'+n,'aria-label':'Download '+f.name,onclick:()=>saveFile(f)},'Download'),h('button',{class:'bare bad',id:'fr-'+n,'aria-label':'Remove '+f.name,onclick:()=>detach(id,f.id)},'Remove')))),h('button',{id:'attach',onclick:()=>pickFiles(id)},'Attach files')),
+ ):'');syncFiles(p.files);$('rbot').replaceChildren(h('div',{class:'body'},
  h('section',{},h('h3',{},'Revisit'),h('p',{class:isDue(p)?'due':'hint',style:'margin-bottom:8px'},p.revisit?(isDue(p)?'Due since '+showDay(p.revisit)+'. Read it again, then pick the next date.':'Scheduled for '+showDay(p.revisit)+'.'):'Pick when to read this again. It will appear under To revisit.'),
-  h('div',{class:'rev'},[['Tomorrow',1],['In a week',7],['In a month',30]].map(([t,n])=>h('button',{id:'r-'+n,onclick:()=>patch(id,{revisit:day(n)},false)},t)),p.revisit&&h('button',{id:'r-0',class:'bare',onclick:()=>patch(id,{revisit:''},false)},'Clear date'))))))) }
+  h('div',{class:'rev'},[['Tomorrow',1],['In a week',7],['In a month',30]].map(([t,n])=>h('button',{id:'r-'+n,onclick:()=>patch(id,{revisit:day(n)},false)},t)),p.revisit&&h('button',{id:'r-0',class:'bare',onclick:()=>patch(id,{revisit:''},false)},'Clear date')))))})}
 function open(id,force){if(!force&&ui.edit)return leave(()=>open(id,true));ui.edit=null;lastMain='';ui.cur=id;const want=id?'#p-'+id:'#all';if((location.hash||'#all')!==want)location.hash=want;render();$('main').scrollTop=0;if(id&&innerWidth<=660)$('main').focus({preventScroll:true})}
 function go(k){ui.view=k;ui.max=200;keepUi();document.body.classList.remove('nav-open');$('menu').setAttribute('aria-expanded','false');if(innerWidth<=660&&ui.cur)return open('');render()}
 async function removePage(id){const old=docs.get(id);try{const w=write(id,null);open('',true);await w;toast('Page deleted',['Undo',()=>soft(write(id,old).then(()=>open(id)))])}catch{}}
@@ -309,7 +315,7 @@ function startEdit(id,draft,force){
  document.body.classList.remove('nav-open');
  const src=draft||docs.get(id)||{},p={...cleanPage(src),title:src.title||'',links:src.links||[],images:src.images||[],files:src.files||[],checklist:src.checklist||[],tags:src.tags||[]};
  if(!id&&!draft&&sub(ui.view))p.subject=ui.view;
- ui.edit={id};document.body.classList.add('reading');lastMain='';
+ ui.edit={id};dropPreviews();document.body.classList.add('reading');lastMain='';
  const add=(box,fn)=>()=>{const r=fn();$(box).append(r);r.querySelector('input:not([type=checkbox])').focus()};
  $('main').replaceChildren(h('form',{id:'form',novalidate:true,onsubmit:e=>{e.preventDefault();save()}},h('div',{class:'body'},
  h('h2',{style:'font-size:28px;line-height:1.15'},id?'Edit page':'New page'),
@@ -445,29 +451,43 @@ const IMG=/^(png|jpe?g|jfif|gif|webp|svg|bmp|ico|avif|heic|heif|tiff?)$/,VID=/^(
 const MIME={svg:'image/svg+xml',jpg:'image/jpeg',jpeg:'image/jpeg',jfif:'image/jpeg',ico:'image/x-icon',mov:'video/mp4',m4v:'video/mp4',mp3:'audio/mpeg',m4a:'audio/mp4',mkv:'video/webm'};
 /* Text in UTF-8 or UTF-16, else old Vietnamese Windows text; null when it is really a binary file. */
 function asText(u8){if(u8[0]===255&&u8[1]===254)return new TextDecoder('utf-16le').decode(u8);if(u8[0]===254&&u8[1]===255)return new TextDecoder('utf-16be').decode(u8);const head=u8.subarray(0,8192);if(head.includes(0))return null;try{return new TextDecoder('utf-8',{fatal:true}).decode(u8,{stream:true})}catch{}let odd=0;for(const c of head)if(c<9||(c>13&&c<32))odd++;return odd>head.length*.01?null:new TextDecoder('windows-1258').decode(u8)}
-let vurl='',vrun=0;
-async function viewFile(f){const run=++vrun,B=$('vbody'),x=ext(f.name),t=f.type||'';$('vname').textContent=f.name;$('vsave').onclick=()=>saveFile(f);
- const mid=(...k)=>B.replaceChildren(h('div',{class:'mid'},k)),none=(m)=>mid(h('p',{},m),h('button',{class:'main',onclick:()=>saveFile(f)},'Download file'));mid(h('p',{},'Opening…'));if(!$('view').open)$('view').showModal();
- const b=await window.lwFiles.get(f.id).catch(()=>null);if(run!==vrun)return;if(!b)return mid(h('p',{},gone));
- const url=type=>vurl=URL.createObjectURL(new Blob([b],{type:type||MIME[x]||t}));
- const frame=async(kind,data)=>{const fr=h('iframe',{title:f.name,sandbox:'allow-scripts allow-popups allow-popups-to-escape-sandbox',src:'viewer.html'});const go=e=>{if(e.source!==fr.contentWindow||e.data!=='viewer-ready')return;removeEventListener('message',go);fr.contentWindow.postMessage({kind,data},'*')};addEventListener('message',go);B.replaceChildren(fr)};
+/* Draws a file into box B. Returns a function that stops it and frees its memory. */
+function draw(B,f,inline){let live=true;const undo=[],x=ext(f.name),t=f.type||'';
+ const mid=(...k)=>live&&B.replaceChildren(h('div',{class:'mid'},k)),none=m=>mid(h('p',{},m),!inline&&h('button',{class:'main',onclick:()=>saveFile(f)},'Download file'));mid(h('p',{},'Opening…'));
+ (async()=>{const b=await window.lwFiles.get(f.id).catch(()=>null);if(!live)return;if(!b)return mid(h('p',{},gone));
+ const url=type=>{const u=URL.createObjectURL(new Blob([b],{type:type||MIME[x]||t}));undo.push(()=>URL.revokeObjectURL(u));return u};
+ const put=(e,tall)=>{if(!live)return;B.classList.toggle('tall',!!tall);B.replaceChildren(e)};
+ const frame=(kind,data)=>{if(!live)return;const fr=h('iframe',{title:f.name,sandbox:'allow-scripts allow-popups allow-popups-to-escape-sandbox',src:'viewer.html'});
+  const on=e=>{if(e.source!==fr.contentWindow)return;if(e.data==='viewer-ready')fr.contentWindow.postMessage({kind,data},'*');else if(inline&&Number(e.data?.height)>0)fr.style.height=Math.max(90,Math.ceil(e.data.height))+'px'};addEventListener('message',on);undo.push(()=>removeEventListener('message',on));put(fr,true)};
  try{
  if(IMG.test(x)||(!x&&/^image\//.test(t)))return mid(h('img',{src:url(),alt:f.name,onerror:()=>none('This browser can’t show this kind of picture. Download it to open it in its own app.')}));
- if(VID.test(x)||AUD.test(x)||/^(video|audio)\//.test(t)&&x!=='ts')return mid(h(AUD.test(x)||/^audio/.test(t)?'audio':'video',{src:url(),controls:true,playsinline:true,onerror:()=>none('This browser can’t play this format. Download it to open it in its own app.')}));
- if(x==='pdf'||t==='application/pdf')return navigator.pdfViewerEnabled&&!matchMedia('(pointer:coarse)').matches?B.replaceChildren(h('iframe',{title:f.name,src:url('application/pdf')})):await frame('pdf',await b.arrayBuffer());
- if(/^(docx|docm|dotx)$/.test(x))return await frame('docx',await b.arrayBuffer());
- if(/^(pptx|ppsx|pptm)$/.test(x))return await frame('pptx',await b.arrayBuffer());
- if(/^(xlsx|xlsm|xlsb|xls|ods)$/.test(x))return await frame('sheet',await b.arrayBuffer());
- if(x==='zip')return await frame('zip',await b.arrayBuffer());
- const cut=2e6,s=asText(new Uint8Array(await b.slice(0,cut).arrayBuffer()));if(run!==vrun)return;
+ if(VID.test(x)||AUD.test(x)||/^(video|audio)\//.test(t)&&x!=='ts')return mid(h(AUD.test(x)||/^audio/.test(t)?'audio':'video',{src:url(),controls:true,playsinline:true,preload:'metadata',onerror:()=>none('This browser can’t play this format. Download it to open it in its own app.')}));
+ if(x==='pdf'||t==='application/pdf')return navigator.pdfViewerEnabled&&!matchMedia('(pointer:coarse)').matches?put(h('iframe',{title:f.name,src:url('application/pdf')+'#navpanes=0&view=FitH'}),true):frame('pdf',await b.arrayBuffer());
+ if(/^(docx|docm|dotx)$/.test(x))return frame('docx',await b.arrayBuffer());
+ if(/^(pptx|ppsx|pptm)$/.test(x))return frame('pptx',await b.arrayBuffer());
+ if(/^(xlsx|xlsm|xlsb|xls|ods)$/.test(x))return frame('sheet',await b.arrayBuffer());
+ if(x==='zip')return frame('zip',await b.arrayBuffer());
+ const cut=inline?3e5:2e6,s=asText(new Uint8Array(await b.slice(0,cut).arrayBuffer()));if(!live)return;
  if(s===null||!b.size)return none(b.size?'There is no preview for this type of file. It’s saved here, and you can download it to open it in its own app.':'This file is empty.');
- if(/^(csv|tsv)$/.test(x)&&b.size<=cut)return await frame('sheet',s);
- if(/^(html?|xhtml)$/.test(x))return B.replaceChildren(h('iframe',{title:f.name,sandbox:'',srcdoc:s}));
- if(/^(md|markdown)$/.test(x))return B.replaceChildren(notes(s));
+ if(/^(csv|tsv)$/.test(x))return frame('sheet',s);
+ if(/^(html?|xhtml)$/.test(x))return put(h('iframe',{title:f.name,sandbox:'',srcdoc:s}),true);
+ if(/^(md|markdown)$/.test(x))return put(notes(s));
  let v=s;if(x==='json'&&b.size<=cut)try{v=JSON.stringify(JSON.parse(s),null,2)}catch{}
- B.replaceChildren(h('pre',{tabindex:'0'},v+(b.size>cut?'\n\n… Only the first 2 MB is shown. Download the file to see the rest.':'')))
- }catch(e){none('This file couldn’t be opened here. Download it to open it in its own app.')}}
-$('view').addEventListener('close',()=>{vrun++;$('vbody').replaceChildren();if(vurl)URL.revokeObjectURL(vurl);vurl=''});$('vclose').onclick=()=>$('view').close();
+ put(h('pre',{tabindex:'0'},v+(b.size>cut?'\n\n… Only the first part is shown. '+(inline?'Open it full screen or download it':'Download the file')+' to see more.':'')))
+ }catch(e){none('This file couldn’t be opened here. Download it to open it in its own app.')}})();
+ return()=>{live=false;undo.forEach(u=>u());undo.length=0}}
+/* Previews in the page start when they come near the screen, and stay put while the page around them changes. */
+const shownFiles=new Map();
+const near=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);const c=shownFiles.get(e.target.dataset.id);if(c&&!c.stop)c.stop=draw(e.target,c.f,true)}},{root:$('main'),rootMargin:'500px'});
+function dropPreviews(){for(const c of shownFiles.values()){c.stop?.();near.unobserve(c.box)}shownFiles.clear();delete $('main').dataset.page}
+function syncFiles(files){const L=$('plist'),keep=new Set(files.map(f=>f.id)),pid=ui.cur;
+ for(const[k,c]of shownFiles)if(!keep.has(k)){c.stop?.();near.unobserve(c.box);c.el.remove();shownFiles.delete(k)}
+ files.forEach((f,n)=>{if(shownFiles.has(f.id))return;const box=h('div',{class:'pv in','data-id':f.id});
+  const el=h('section',{class:'pf'},h('div',{class:'ph'},badge(f.name),h('h3',{},f.name,h('small',{},size(f.size))),h('div',{class:'pb'},h('button',{class:'bare','aria-label':'Open '+f.name+' full screen',onclick:()=>viewFile(f)},'Full screen'),h('button',{class:'bare','aria-label':'Download '+f.name,onclick:()=>saveFile(f)},'Download'),h('button',{class:'bare bad','aria-label':'Remove '+f.name,onclick:()=>detach(pid,f.id)},'Remove'))),box);
+  const next=files.slice(n+1).map(g=>shownFiles.get(g.id)?.el).find(Boolean)||null;L.insertBefore(el,next);shownFiles.set(f.id,{f,el,box});near.observe(box)})}
+let vstop=null;
+function viewFile(f){for(const m of $('main').querySelectorAll('audio,video'))m.pause();vstop?.();$('vname').textContent=f.name;$('vsave').onclick=()=>saveFile(f);if(!$('view').open)$('view').showModal();vstop=draw($('vbody'),f,false)}
+$('view').addEventListener('close',()=>{vstop?.();vstop=null;$('vbody').replaceChildren()});$('vclose').onclick=()=>$('view').close();
 $('imp').onclick=()=>{document.body.classList.remove('nav-open');pickFiles('')};
 $('impfile').onchange=e=>{const l=[...e.target.files],to=target;target='';e.target.value='';importFiles(l,to)};
 const hasFiles=e=>e.dataTransfer?.types?.includes('Files');let dragT;
