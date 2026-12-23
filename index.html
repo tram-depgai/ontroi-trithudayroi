@@ -120,9 +120,9 @@ dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding
 #vbody{flex:1;min-height:0;overflow:auto;background:var(--soft)}#vbody>iframe{width:100%;height:100%}#vbody>.mid{min-height:100%}
 .pv>iframe{border:0;display:block;background:#fff}.pv>.mid{display:grid;place-content:center;justify-items:center;gap:14px;padding:20px;text-align:center}
 .pv img,.pv video{max-width:100%;max-height:calc(100dvh - 110px);display:block}.pv audio{width:min(560px,80vw)}.pv>pre{margin:0;padding:18px clamp(14px,4vw,40px);font:14px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.pv>.notes{padding:20px clamp(16px,4vw,40px);max-width:900px}
-#rfiles{padding:24px clamp(16px,4vw,48px) 0;max-width:1200px}.pf{margin-bottom:26px}.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px}.ph h3{flex:1 1 180px;font-size:17px;line-height:1.3;margin:0;overflow-wrap:anywhere}.ph small{display:block;font-size:13px;font-weight:400;color:var(--dim)}.pb{display:flex;flex-wrap:wrap}
-.pv.in{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft);min-height:90px}.pv.in>iframe{width:100%;height:82vh;max-height:82vh}.pv.in>pre,.pv.in>.notes{max-height:82vh;overflow:auto}.pv.in>.notes{max-width:none;background:var(--bg)}.pv.in .mid{padding:14px}
-#rtop .body{padding-bottom:0}@media(max-width:660px){#rfiles{padding-inline:12px}.pv.in>iframe{height:74vh;max-height:74vh}}
+#rfiles{padding:24px clamp(16px,4vw,48px) 0;max-width:1200px}.pf{margin-bottom:40px}.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px}.ph .badge{width:38px;height:28px;font-size:11px}.ph button{min-height:40px;padding:4px 8px;font-size:14px;color:var(--dim)}.ph h3{flex:1 1 180px;font-size:15px;line-height:1.3;margin:0;overflow-wrap:anywhere}.ph small{display:block;font-size:13px;font-weight:400;color:var(--dim)}.pb{display:flex;flex-wrap:wrap}
+.pv.in{overflow:hidden;min-height:60px}.pv.in>iframe{width:100%;height:300px;border-radius:4px}.pv.in>pre{padding:16px;background:var(--soft);border-radius:8px}.pv.in>.notes{padding:0;max-width:70ch}.pv.in .mid{padding:0;place-content:start;justify-items:start;text-align:start}.pv.in img,.pv.in video{max-height:none}.pv.in video{max-height:90vh}
+#rtop .body{padding-bottom:0}@media(max-width:660px){#rfiles{padding-inline:12px}}
 #drop{position:fixed;inset:0;z-index:9;background:color-mix(in srgb,var(--side) 92%,transparent);color:var(--sideink);display:grid;place-content:center;font-size:26px;font-weight:700;pointer-events:none}
 </style>
 <dialog id="view" aria-labelledby="vname"><div id="vbar"><h2 id="vname"></h2><button id="vsave">Download</button><button id="vclose" class="main">Close</button></div><div id="vbody" class="pv"></div></dialog>
@@ -457,12 +457,12 @@ function draw(B,f,inline){let live=true;const undo=[],x=ext(f.name),t=f.type||''
  (async()=>{const b=await window.lwFiles.get(f.id).catch(()=>null);if(!live)return;if(!b)return mid(h('p',{},gone));
  const url=type=>{const u=URL.createObjectURL(new Blob([b],{type:type||MIME[x]||t}));undo.push(()=>URL.revokeObjectURL(u));return u};
  const put=(e,tall)=>{if(!live)return;B.classList.toggle('tall',!!tall);B.replaceChildren(e)};
- const frame=(kind,data)=>{if(!live)return;const fr=h('iframe',{title:f.name,sandbox:'allow-scripts allow-popups allow-popups-to-escape-sandbox',src:'viewer.html'});
-  const on=e=>{if(e.source!==fr.contentWindow)return;if(e.data==='viewer-ready')fr.contentWindow.postMessage({kind,data},'*');else if(inline&&Number(e.data?.height)>0)fr.style.height=Math.max(90,Math.ceil(e.data.height))+'px'};addEventListener('message',on);undo.push(()=>removeEventListener('message',on));put(fr,true)};
+ const frame=(kind,data)=>{if(!live)return;const fr=h('iframe',{title:f.name,sandbox:'allow-scripts allow-popups allow-popups-to-escape-sandbox',src:'viewer.html?v=3',scrolling:inline?'no':null});
+  const on=e=>{if(e.source!==fr.contentWindow)return;if(e.data==='viewer-ready')fr.contentWindow.postMessage({kind,data,inline},'*');else if(inline&&Number(e.data?.height)>0)fr.style.height=Math.max(60,Math.ceil(e.data.height))+'px'};addEventListener('message',on);undo.push(()=>removeEventListener('message',on));put(fr,true)};
  try{
  if(IMG.test(x)||(!x&&/^image\//.test(t)))return mid(h('img',{src:url(),alt:f.name,onerror:()=>none('This browser can’t show this kind of picture. Download it to open it in its own app.')}));
  if(VID.test(x)||AUD.test(x)||/^(video|audio)\//.test(t)&&x!=='ts')return mid(h(AUD.test(x)||/^audio/.test(t)?'audio':'video',{src:url(),controls:true,playsinline:true,preload:'metadata',onerror:()=>none('This browser can’t play this format. Download it to open it in its own app.')}));
- if(x==='pdf'||t==='application/pdf')return navigator.pdfViewerEnabled&&!matchMedia('(pointer:coarse)').matches?put(h('iframe',{title:f.name,src:url('application/pdf')+'#navpanes=0&view=FitH'}),true):frame('pdf',await b.arrayBuffer());
+ if(x==='pdf'||t==='application/pdf')return !inline&&navigator.pdfViewerEnabled&&!matchMedia('(pointer:coarse)').matches?put(h('iframe',{title:f.name,src:url('application/pdf')+'#navpanes=0&view=FitH'}),true):frame('pdf',await b.arrayBuffer());
  if(/^(docx|docm|dotx)$/.test(x))return frame('docx',await b.arrayBuffer());
  if(/^(pptx|ppsx|pptm)$/.test(x))return frame('pptx',await b.arrayBuffer());
  if(/^(xlsx|xlsm|xlsb|xls|ods)$/.test(x))return frame('sheet',await b.arrayBuffer());
@@ -470,7 +470,7 @@ function draw(B,f,inline){let live=true;const undo=[],x=ext(f.name),t=f.type||''
  const cut=inline?3e5:2e6,s=asText(new Uint8Array(await b.slice(0,cut).arrayBuffer()));if(!live)return;
  if(s===null||!b.size)return none(b.size?'There is no preview for this type of file. It’s saved here, and you can download it to open it in its own app.':'This file is empty.');
  if(/^(csv|tsv)$/.test(x))return frame('sheet',s);
- if(/^(html?|xhtml)$/.test(x))return put(h('iframe',{title:f.name,sandbox:'',srcdoc:s}),true);
+ if(/^(html?|xhtml)$/.test(x)){const fr=h('iframe',{title:f.name,sandbox:'allow-same-origin',srcdoc:s,onload:()=>{if(inline)try{fr.style.height=Math.max(60,fr.contentDocument.documentElement.scrollHeight+4)+'px'}catch{}}});return put(fr,true)}
  if(/^(md|markdown)$/.test(x))return put(notes(s));
  let v=s;if(x==='json'&&b.size<=cut)try{v=JSON.stringify(JSON.parse(s),null,2)}catch{}
  put(h('pre',{tabindex:'0'},v+(b.size>cut?'\n\n… Only the first part is shown. '+(inline?'Open it full screen or download it':'Download the file')+' to see more.':'')))
